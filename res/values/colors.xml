@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="primary">#2563EB</color>
+    <color name="primary_dark">#1D4ED8</color>
+    <color name="primary_container">#EFF6FF</color>
+    <color name="primary_text">#1E40AF</color>
+    <color name="bg_screen">#F8FAFC</color>
+    <color name="bg_card">#FFFFFF</color>
+    <color name="bg_search">#F1F5F9</color>
+    <color name="divider">#E2E8F0</color>
+    <color name="text_primary">#0F172A</color>
+    <color name="text_secondary">#64748B</color>
+    <color name="badge_if_bg">#DBEAFE</color>
+    <color name="badge_if_text">#1E40AF</color>
+    <color name="badge_then_bg">#DCFCE7</color>
+    <color name="badge_then_text">#166534</color>
+    <color name="badge_cond_bg">#FEF3C7</color>
+    <color name="badge_cond_text">#92400E</color>
+    <color name="badge_not_bg">#FEE2E2</color>
+    <color name="badge_not_text">#991B1B</color>
+    <color name="badge_off_bg">#E2E8F0</color>
+    <color name="badge_off_text">#475569</color>
+    <color name="remove_red_bg">#FEE2E2</color>
+    <color name="remove_red">#EF4444</color>
+</resources>

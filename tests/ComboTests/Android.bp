@@ -1,0 +1,26 @@
+// Pre-production combination test for the Automation service.
+// Build: m AutomationComboTests   Run: ./run-combo-tests.sh
+android_test {
+    name: "AutomationComboTests",
+    srcs: ["src/**/*.java"],
+    manifest: "AndroidManifest.xml",
+    platform_apis: true,
+    // Platform signature grants MANAGE_AUTOMATION and the signature permissions that
+    // rule owners must hold for each action type.
+    certificate: "platform",
+    static_libs: [
+        "androidx.test.runner",
+        "androidx.test.rules",
+        "androidx.test.ext.junit",
+        "junit",
+    ],
+    test_suites: ["device-tests"],
+}
+
+// Empty app pushed to /data/local/tmp by run-combo-tests.sh; the test installs it to fire
+// the "app installed" trigger (the shell cannot uninstall/reinstall system apps).
+android_test_helper_app {
+    name: "AutomationComboDummyApp",
+    manifest: "dummy/AndroidManifest.xml",
+    sdk_version: "current",
+}

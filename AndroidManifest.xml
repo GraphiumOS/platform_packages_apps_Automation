@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.android.automation">
+
+    <uses-permission android:name="android.permission.MANAGE_AUTOMATION" />
+
+    <!-- The Bluetooth device picker lists paired devices (granted by default-permissions). -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- The Wi-Fi network picker lists saved networks (a signature permission). -->
+    <uses-permission android:name="android.permission.NETWORK_SETTINGS" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Listing saved networks needs these too: the credential read and, for an app built
+         against Android 13 or later, the nearby Wi-Fi devices permission (else the list is
+         empty). -->
+    <uses-permission android:name="android.permission.READ_WIFI_CREDENTIAL" />
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES"
+        android:usesPermissionFlags="neverForLocation" />
+
+    <!-- The app picker lists launchable apps. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Automation">
+
+        <activity
+            android:name=".AutomationRuleListActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".AutomationRuleEditorActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".AutomationTypePickerActivity"
+            android:exported="false"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
+        <activity
+            android:name=".AutomationRuleDetailActivity"
+            android:exported="false" />
+        <!-- Opens the contacts picker for the phone number parameters. -->
+        <activity
+            android:name=".ContactPickActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- Settings > Graphium > Backup and restore (system uid only, checked in the provider). -->
+        <provider
+            android:name=".AutomationBackupProvider"
+            android:authorities="com.android.automation.backup"
+            android:exported="true" />
+    </application>
+</manifest>

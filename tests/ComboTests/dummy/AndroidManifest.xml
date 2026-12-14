@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Empty app the combo test installs and removes to fire the "app installed" trigger. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.android.automation.tests.dummy">
+    <application android:hasCode="false" android:label="Automation test dummy" />
+</manifest>

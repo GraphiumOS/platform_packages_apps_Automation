@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Granted on first boot: lets the Bluetooth and Wi-Fi pickers list the paired devices and saved networks. -->
+<exceptions>
+    <exception package="com.android.automation">
+        <permission name="android.permission.BLUETOOTH_CONNECT" fixed="false" />
+        <permission name="android.permission.NEARBY_WIFI_DEVICES" fixed="false" />
+    </exception>
+</exceptions>
