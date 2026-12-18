@@ -16,6 +16,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -202,6 +206,15 @@ class AutomationRuleEditorActivity : AppCompatActivity() {
                 if (showNameSheet) {
                     SaveNameBottomSheet(
                         initialName = vm.name,
+                        suggestions = nameSuggestions(client, vm),
+                        runOptions = {
+                            RunOptionsCard(
+                                vm = vm,
+                                version = version,
+                                onMutate = { uiVersion++ },
+                                onPickDate = { current, until -> pickDate(current, until) },
+                            )
+                        },
                         onSave = { enteredName ->
                             val trimmed = enteredName.trim()
                             if (trimmed.isEmpty()) {
@@ -209,6 +222,12 @@ class AutomationRuleEditorActivity : AppCompatActivity() {
                                 return@SaveNameBottomSheet
                             }
                             vm.name = trimmed
+                            // The schedule is picked in this sheet, so check again
+                            val problem = vm.validate()
+                            if (problem != null) {
+                                AutomationUi.toast(this, problem)
+                                return@SaveNameBottomSheet
+                            }
                             val rule = vm.buildRule()
                             val res = if (vm.editingRuleId == 0) client.register(rule) else client.update(rule)
                             if (res.success) {
@@ -343,10 +362,6 @@ private fun AutomationEditorScreen(
     val context = LocalContext.current
 
     var windowText by remember(version) { mutableStateOf(vm.windowSeconds.toString()) }
-    var cooldownText by remember(version) {
-        mutableStateOf(if (vm.cooldownSeconds > 0) vm.cooldownSeconds.toString() else "")
-    }
-
     AutomationGradientBackground(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -568,151 +583,165 @@ private fun AutomationEditorScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
 
-                // 5. Run Options & Schedule
-                item(key = "section_options_$version") {
-                    val isRange = vm.scheduleMode == AutomationRule.SCHEDULE_DATE_RANGE
-                    val scheduleHint = when (vm.scheduleMode) {
-                        AutomationRule.SCHEDULE_ONCE -> "Runs one time, then turns itself off"
-                        AutomationRule.SCHEDULE_DATE_RANGE -> "Runs only between these dates, both included"
-                        else -> "Runs every time until you turn it off or delete it"
-                    }
-                    val fromLabel = if (vm.validFrom <= 0) "any day"
-                    else DateFormat.getMediumDateFormat(context).format(Date(vm.validFrom))
-                    val untilLabel = if (vm.validUntil <= 0) "any day"
-                    else DateFormat.getMediumDateFormat(context).format(Date(vm.validUntil))
 
-                    Surface(
-                        shape = RoundedCornerShape(28.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                        modifier = Modifier.fillMaxWidth(),
+/**
+ * How the automation runs: action order, what to do on failure, the cooldown and the schedule.
+ * It is on the screen where the automation is saved.
+ */
+@Composable
+private fun RunOptionsCard(
+    vm: AutomationRuleViewModel,
+    version: Int,
+    onMutate: () -> Unit,
+    onPickDate: (Long, Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    var cooldownText by remember(version) {
+        mutableStateOf(if (vm.cooldownSeconds > 0) vm.cooldownSeconds.toString() else "")
+    }
+    val isRange = vm.scheduleMode == AutomationRule.SCHEDULE_DATE_RANGE
+    val scheduleHint = when (vm.scheduleMode) {
+        AutomationRule.SCHEDULE_ONCE -> "Runs one time, then turns itself off"
+        AutomationRule.SCHEDULE_DATE_RANGE -> "Runs only between these dates, both included"
+        else -> "Runs every time until you turn it off or delete it"
+    }
+    val fromLabel = if (vm.validFrom <= 0) "any day"
+    else DateFormat.getMediumDateFormat(context).format(Date(vm.validFrom))
+    val untilLabel = if (vm.validUntil <= 0) "any day"
+    else DateFormat.getMediumDateFormat(context).format(Date(vm.validUntil))
+
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Tune,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    text = "Run options & schedule",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OptionSubLabel("Action execution")
+                SegmentedOptionRow(
+                    options = listOf(
+                        AutomationRule.ACTION_MODE_SEQUENTIAL to "One by one",
+                        AutomationRule.ACTION_MODE_PARALLEL to "All at once",
+                    ),
+                    selected = vm.actionMode,
+                    onSelect = {
+                        vm.actionMode = it
+                        onMutate()
+                    },
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OptionSubLabel("If an action fails")
+                SegmentedOptionRow(
+                    options = listOf(
+                        AutomationRule.ON_FAILURE_CONTINUE to "Continue",
+                        AutomationRule.ON_FAILURE_STOP to "Stop",
+                        AutomationRule.ON_FAILURE_ROLLBACK to "Undo",
+                    ),
+                    selected = vm.failurePolicy,
+                    onSelect = {
+                        vm.failurePolicy = it
+                        onMutate()
+                    },
+                )
+            }
+
+            OutlinedTextField(
+                value = cooldownText,
+                onValueChange = { s ->
+                    cooldownText = s
+                    vm.cooldownSeconds = s.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0
+                },
+                label = { Text("Cooldown (seconds)") },
+                placeholder = { Text("0 = no cooldown") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OptionSubLabel("Schedule")
+                SegmentedOptionRow(
+                    options = listOf(
+                        AutomationRule.SCHEDULE_FOREVER to "Forever",
+                        AutomationRule.SCHEDULE_ONCE to "Once",
+                        AutomationRule.SCHEDULE_DATE_RANGE to "Date range",
+                    ),
+                    selected = vm.scheduleMode,
+                    onSelect = {
+                        vm.scheduleMode = it
+                        onMutate()
+                    },
+                )
+                Text(
+                    text = scheduleHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                )
+            }
+
+            AnimatedVisibility(visible = isRange) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    FilledTonalButton(
+                        onClick = { onPickDate(vm.validFrom, false) },
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1f),
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Tune,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                Text(
-                                    text = "Run options & schedule",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OptionSubLabel("Action execution")
-                                SegmentedOptionRow(
-                                    options = listOf(
-                                        AutomationRule.ACTION_MODE_SEQUENTIAL to "One by one",
-                                        AutomationRule.ACTION_MODE_PARALLEL to "All at once",
-                                    ),
-                                    selected = vm.actionMode,
-                                    onSelect = {
-                                        vm.actionMode = it
-                                        onMutate()
-                                    },
-                                )
-                            }
-
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OptionSubLabel("If an action fails")
-                                SegmentedOptionRow(
-                                    options = listOf(
-                                        AutomationRule.ON_FAILURE_CONTINUE to "Continue",
-                                        AutomationRule.ON_FAILURE_STOP to "Stop",
-                                        AutomationRule.ON_FAILURE_ROLLBACK to "Undo",
-                                    ),
-                                    selected = vm.failurePolicy,
-                                    onSelect = {
-                                        vm.failurePolicy = it
-                                        onMutate()
-                                    },
-                                )
-                            }
-
-                            OutlinedTextField(
-                                value = cooldownText,
-                                onValueChange = { s ->
-                                    cooldownText = s
-                                    vm.cooldownSeconds = s.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0
-                                },
-                                label = { Text("Cooldown (seconds)") },
-                                placeholder = { Text("0 = no cooldown") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OptionSubLabel("Schedule")
-                                SegmentedOptionRow(
-                                    options = listOf(
-                                        AutomationRule.SCHEDULE_FOREVER to "Forever",
-                                        AutomationRule.SCHEDULE_ONCE to "Once",
-                                        AutomationRule.SCHEDULE_DATE_RANGE to "Date range",
-                                    ),
-                                    selected = vm.scheduleMode,
-                                    onSelect = {
-                                        vm.scheduleMode = it
-                                        onMutate()
-                                    },
-                                )
-                                Text(
-                                    text = scheduleHint,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                                )
-                            }
-
-                            AnimatedVisibility(visible = isRange) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    FilledTonalButton(
-                                        onClick = { onPickDate(vm.validFrom, false) },
-                                        shape = RoundedCornerShape(16.dp),
-                                        modifier = Modifier.weight(1f),
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.CalendarMonth,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("From: $fromLabel", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                    FilledTonalButton(
-                                        onClick = { onPickDate(vm.validUntil, true) },
-                                        shape = RoundedCornerShape(16.dp),
-                                        modifier = Modifier.weight(1f),
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.CalendarMonth,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Until: $untilLabel", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                            }
-                        }
+                        Icon(
+                            Icons.Rounded.CalendarMonth,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("From: $fromLabel", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    FilledTonalButton(
+                        onClick = { onPickDate(vm.validUntil, true) },
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            Icons.Rounded.CalendarMonth,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Until: $untilLabel", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -877,10 +906,32 @@ private fun EditorSpecRow(
     }
 }
 
+/**
+ * Names that fit what the automation does, from its first trigger and action, to pick instead of
+ * typing: "Charging: Turn on Wi-Fi", "Turn on Wi-Fi when Charging", and so on.
+ */
+private fun nameSuggestions(client: AutomationClient, vm: AutomationRuleViewModel): List<String> {
+    val trigger = vm.triggers.firstOrNull()?.let { AutomationRuleSummaryFormatter.title(client, it.type) }
+    val action = vm.actions.firstOrNull()?.let { AutomationRuleSummaryFormatter.title(client, it.type) }
+    val more = vm.actions.size - 1
+    val names = mutableListOf<String>()
+    if (trigger != null && action != null) {
+        names += "$trigger: $action"
+        names += "$action when $trigger"
+    }
+    if (action != null) {
+        names += if (more > 0) "$action + $more more" else action
+    }
+    if (trigger != null) names += "On $trigger"
+    return names.map { it.trim() }.filter { it.isNotEmpty() && it.length <= 40 }.distinct().take(4)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SaveNameBottomSheet(
     initialName: String,
+    suggestions: List<String>,
+    runOptions: @Composable () -> Unit,
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -895,6 +946,7 @@ private fun SaveNameBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -913,6 +965,26 @@ private fun SaveNameBottomSheet(
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (suggestions.isNotEmpty()) {
+                Text(
+                    text = "Suggestions",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    suggestions.forEach { suggestion ->
+                        SuggestionChip(
+                            onClick = { name = suggestion },
+                            label = { Text(suggestion, maxLines = 1) },
+                        )
+                    }
+                }
+            }
+            // How it runs and when, chosen where it is saved
+            runOptions()
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
